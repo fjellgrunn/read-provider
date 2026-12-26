@@ -1,0 +1,53 @@
+{
+  "name": "@fjell/read-provider",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Revision-bound reads over authorized Fjell shard snapshots",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fjellgrunn/read-provider.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "fixtures",
+    "examples",
+    "AGENTS.md",
+    "FJELL_AGENT.json",
+    "agent",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --experimental-test-coverage --test-coverage-include='dist/*.js' --test tests/*.test.mjs",
+    "lint": "biome check src tests examples",
+    "example": "node examples/demo.mjs",
+    "test:pg": "node --test tests/postgres.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.11",
+    "@fjell/lib": "5.0.4",
+    "@fjell/lib-sequelize": "5.2.1",
+    "@types/node": "22.20.8",
+    "pg": "8.16.3",
+    "sequelize": "6.37.8",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "sequelize": {
+      "uuid": "^11.1.1"
+    }
+  }
+}
