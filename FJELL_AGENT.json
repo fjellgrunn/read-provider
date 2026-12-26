@@ -1,0 +1,66 @@
+{
+  "format": "fjell.agent/1",
+  "id": "read-provider",
+  "title": "Authorized owner cuts",
+  "role": "read-provider",
+  "language": "typescript",
+  "distribution": {
+    "name": "@fjell/read-provider",
+    "channel": "source",
+    "version": "0.1.0",
+    "entry": "AGENTS.md"
+  },
+  "decision": {
+    "when": "Read disjoint failure snapshots at an exact per-owner cut.",
+    "skip": "Overlapping partitions cannot be added safely.",
+    "boundary": "The trusted host authenticates grant, source and record visibility."
+  },
+  "integration": {
+    "surface": [
+      "createProvider",
+      "accept",
+      "read",
+      "disableOptimization",
+      "close"
+    ],
+    "approach": "Check the current grant for every page. Replay the fixture through both cache modes.",
+    "discovery": "Start at the root of the checked-out project. Match its revision to the consuming lockfile or the example's edition."
+  },
+  "exercise": {
+    "task": "Advance Linux to count only revision three.",
+    "accept": "Retain Mac detail and withdraw Linux detail.",
+    "reject": "Reject a stale identity restored by replay.",
+    "report": "Compare both complete answers and the first differing owner."
+  },
+  "evidence": {
+    "repository": "https://github.com/fjellgrunn/read-provider",
+    "revision": "e3b1f5bfa9ff7d0b53703911a4db77e02f31a97d",
+    "referenceVersion": "0.1.0",
+    "path": "tests/provider.test.mjs",
+    "sha256": "0557e443884b217961a1e5f8f74580f565c4154d43638e4030a8f2ade53deee7",
+    "url": "https://github.com/fjellgrunn/read-provider/blob/e3b1f5bfa9ff7d0b53703911a4db77e02f31a97d/tests/provider.test.mjs",
+    "requirements": "Use a clean source checkout with Node.js 22.14+ or 24. Review the scripts and lockfile first.",
+    "sourceCommands": [
+      "npm ci --ignore-scripts",
+      "npm test",
+      "npm run example"
+    ]
+  },
+  "related": [
+    "specification",
+    "conformance",
+    "lib-sequelize"
+  ],
+  "reading": {
+    "integration": "agent/use.md",
+    "test": "agent/verify.md",
+    "workflow": "agent/SKILL.md",
+    "api": "agent/api.md"
+  },
+  "permissions": {
+    "instructions": "advisory",
+    "externalWrites": false,
+    "productionData": false,
+    "exampleData": "synthetic"
+  }
+}
