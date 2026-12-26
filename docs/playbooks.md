@@ -10,7 +10,7 @@
    no SQL changes. The view accepts empty filters and shard/id order only.
 3. At most 64 owners (ASCII alphanumeric first, then alphanumeric, underscore or
    hyphen, 64 characters maximum), 4096 tests per owner, 256 messages per batch,
-   16 parents and 128 outstanding continuation tokens. The largest aggregate is
+   5 distinct parents and 128 outstanding continuation tokens. The largest aggregate is
    262144. A page defaults to 256 identities, maximum 4096. Read next until
    absent. Counts describe the whole cut and must never be added across pages.
    Retry tokens remain valid until eviction, an answer change or close. On an

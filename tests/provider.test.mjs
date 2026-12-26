@@ -137,7 +137,6 @@ test("malformed data is rejected atomically and input mutations cannot alter sta
 		{ ids: [0, 0] },
 		{ ids: [0, 3] },
 		{ ids: ["0", 2] },
-		{ ids: [-0, 1] },
 		{ ids: [] },
 		{ ids: null },
 		{ extra: 1 },
@@ -159,7 +158,7 @@ test("invalid profiles fail closed and aggregate overflow is impossible", () => 
 		{ owners: [] },
 		{ owners: ["a", "a"] },
 		{ owners: ["!"] },
-		{ owners: Array(65).fill("a") },
+		{ owners: Array.from({ length: 65 }, (_, i) => String(i)) },
 		{ scope: { ...scope, filters: { x: 0 } } },
 		{
 			scope: {
@@ -207,5 +206,54 @@ test("a small page over maximum size arrays crosses owners exactly once", () => 
 			["01", 0],
 		]);
 		assert.deepEqual(second.answer.ids.at(-1), ["01", 4093]);
+	}
+});
+test("portable keys use Unicode scalars, exact kind paths and canonical zero", () => {
+	for (const id of ["🌄".repeat(256), "a".repeat(129), -0]) {
+		const s = {
+			...scope,
+			key: { kt: "build", pk: id, loc: [{ kt: "team", lk: id }] },
+		};
+		const p = createProvider({ ...single, scope: s });
+		p.accept("linux", [{ ...linux, ids: [-0, 2] }]);
+		const normalized = JSON.parse(JSON.stringify(s));
+		const result = p.read(view, normalized, req, "ids");
+		assert.deepEqual(result.binding.scope, normalized);
+		assert.deepEqual(result.answer.ids, [["linux", 0]]);
+		assert.deepEqual(p.read(view, s, req, "ids", result.next).answer.ids, [
+			["linux", 2],
+		]);
+	}
+	for (const id of [
+		"",
+		"\x00",
+		"\ud800",
+		"\udfff",
+		"a".repeat(257),
+		false,
+		null,
+		1.1,
+		2 ** 53,
+	]) {
+		for (const key of [
+			{ kt: "build", pk: id },
+			{ kt: "build", pk: 0, loc: [{ kt: "team", lk: id }] },
+		]) {
+			assert.throws(() =>
+				createProvider({ ...single, scope: { ...scope, key } }),
+			);
+		}
+	}
+	for (const kinds of [
+		["build"],
+		["team", "team"],
+		["constructor"],
+		["1team"],
+		["a", "b", "c", "d", "e", "f"],
+	]) {
+		const key = { kt: "build", pk: 0, loc: kinds.map((kt) => ({ kt, lk: 0 })) };
+		assert.throws(() =>
+			createProvider({ ...single, scope: { ...scope, key } }),
+		);
 	}
 });

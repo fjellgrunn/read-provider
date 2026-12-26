@@ -69,11 +69,38 @@ function plain(x: unknown, fields: string[]) {
 	);
 }
 const label = (x: unknown) =>
-	typeof x === "string" && x.length > 0 && x.length <= 128;
-const natural = (x: number) =>
-	Number.isSafeInteger(x) && x >= 0 && !Object.is(x, -0);
-const identity = (x: Id) =>
-	label(x) || (Number.isSafeInteger(x) && !Object.is(x, -0));
+	typeof x === "string" &&
+	x.length > 0 &&
+	x.length <= 512 &&
+	!x.includes("\0") &&
+	!/[\uD800-\uDFFF]/u.test(x) &&
+	Array.from(x).length <= 256;
+const natural = (x: number) => Number.isSafeInteger(x) && x >= 0;
+const identity = (x: Id) => label(x) || Number.isSafeInteger(x);
+const forbidden = new Set([
+	"constructor",
+	"prototype",
+	"toString",
+	"toLocaleString",
+	"valueOf",
+	"isPrototypeOf",
+	"propertyIsEnumerable",
+	"hasOwnProperty",
+]);
+function canonicalScope(input: Scope) {
+	const s = structuredClone(input);
+	validateScope(s);
+	if (s.key.pk === 0) s.key.pk = 0;
+	for (const p of s.key.loc ?? []) if (p.lk === 0) p.lk = 0;
+	return s;
+}
+function matches(scope: Scope, requested: Scope) {
+	try {
+		return equal(scope, canonicalScope(requested));
+	} catch {
+		return false;
+	}
+}
 const limit = 4096;
 function validateScope(s: Scope) {
 	valid(
@@ -87,9 +114,19 @@ function validateScope(s: Scope) {
 	valid(plain(k, ["kt", "pk"]) || plain(k, ["kt", "pk", "loc"]));
 	valid(k.kt === "build" && identity(k.pk));
 	if ("loc" in k) {
-		valid(Array.isArray(k.loc) && k.loc.length > 0 && k.loc.length <= 16);
-		for (const p of k.loc)
-			valid(plain(p, ["kt", "lk"]) && label(p.kt) && identity(p.lk));
+		valid(Array.isArray(k.loc) && k.loc.length > 0 && k.loc.length <= 5);
+		const kinds = new Set<string>(["build"]);
+		for (const p of k.loc) {
+			valid(
+				plain(p, ["kt", "lk"]) &&
+					typeof p.kt === "string" &&
+					/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(p.kt) &&
+					!forbidden.has(p.kt) &&
+					!kinds.has(p.kt) &&
+					identity(p.lk),
+			);
+			kinds.add(p.kt);
+		}
 	}
 }
 function validateRow(r: Snapshot) {
@@ -103,8 +140,11 @@ function validateRow(r: Snapshot) {
 			r.failed <= r.total &&
 			r.total <= limit,
 	);
+	if (r.failed === 0) r.failed = 0;
+	if (r.total === 0) r.total = 0;
 	if ("ids" in r) {
 		valid(Array.isArray(r.ids) && r.ids.length === r.failed);
+		if (r.ids[0] === 0) r.ids[0] = 0;
 		let last = -1;
 		for (const id of r.ids) {
 			valid(natural(id) && id > last && id < r.total);
@@ -181,8 +221,7 @@ function evaluate(
 /** Construct once per live grant. Only the host receives ingestion and control methods. */
 export function createProvider(options: Options) {
 	const { authorize, pageSize = 256, optimize = false } = options;
-	const scope = structuredClone(options.scope);
-	validateScope(scope);
+	const scope = canonicalScope(options.scope);
 	valid(
 		natural(pageSize) &&
 			pageSize > 0 &&
@@ -247,7 +286,7 @@ export function createProvider(options: Options) {
 		check();
 		allowed(
 			view === viewName &&
-				equal(scope, requested) &&
+				matches(scope, requested) &&
 				plain(required, [...owners]),
 		);
 		valid(detail === "ids" || detail === "count");
