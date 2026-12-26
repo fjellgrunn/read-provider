@@ -34,11 +34,11 @@
   },
   "evidence": {
     "repository": "https://github.com/fjellgrunn/read-provider",
-    "revision": "e3b1f5bfa9ff7d0b53703911a4db77e02f31a97d",
+    "revision": "069b56fc09defc48d8e7c7e9133573ae91d5ee83",
     "referenceVersion": "0.1.0",
     "path": "tests/provider.test.mjs",
-    "sha256": "0557e443884b217961a1e5f8f74580f565c4154d43638e4030a8f2ade53deee7",
-    "url": "https://github.com/fjellgrunn/read-provider/blob/e3b1f5bfa9ff7d0b53703911a4db77e02f31a97d/tests/provider.test.mjs",
+    "sha256": "96bf0e91a14839e97c2e4b5603997d15be269a06425c8b4203b1d5a09871f16a",
+    "url": "https://github.com/fjellgrunn/read-provider/blob/069b56fc09defc48d8e7c7e9133573ae91d5ee83/tests/provider.test.mjs",
     "requirements": "Use a clean source checkout with Node.js 22.14+ or 24. Review the scripts and lockfile first.",
     "sourceCommands": [
       "npm ci --ignore-scripts",
