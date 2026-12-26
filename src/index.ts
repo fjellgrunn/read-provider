@@ -126,14 +126,16 @@ function merge(old: Entry | undefined, row: Snapshot): Entry {
 	}
 	return row.ids && !prev.ids ? { row, disputed: false } : old;
 }
+type Summary = { answer: Answer; groups: [string, number[]][]; length: number };
 function evaluate(
 	owners: string[],
 	state: Map<string, Entry>,
 	required: RequiredCut,
 	detail: Detail,
-): Answer {
+): Summary {
 	const gaps: Answer["gaps"] = [];
-	const ids: [string, number][] = [];
+	const groups: [string, number[]][] = [];
+	let length = 0;
 	let observedCount = 0,
 		total = 0,
 		complete = true;
@@ -152,7 +154,10 @@ function evaluate(
 				total += row.total;
 				if (detail === "ids") {
 					if (!row.ids) reason = "insufficient-detail";
-					else for (const id of row.ids) ids.push([owner, id]);
+					else {
+						groups.push([owner, row.ids]);
+						length += row.ids.length;
+					}
 				}
 			}
 		}
@@ -162,11 +167,14 @@ function evaluate(
 		}
 	}
 	return {
-		observedCount,
-		confirmedCount: complete ? observedCount : null,
-		confirmedTotal: complete ? total : null,
-		...(detail === "ids" ? { ids } : {}),
-		gaps,
+		groups,
+		length,
+		answer: {
+			observedCount,
+			confirmedCount: complete ? observedCount : null,
+			confirmedTotal: complete ? total : null,
+			gaps,
+		},
 	};
 }
 
@@ -196,7 +204,7 @@ export function createProvider(options: Options) {
 		);
 	let state = new Map<string, Entry>();
 	const cursors = new Map<string, { binding: Binding; offset: number }>();
-	let cached: { binding: Binding; answer: Answer } | undefined;
+	let cached: { binding: Binding; summary: Summary } | undefined;
 	let active = true,
 		enabled = optimize;
 	function invalidate() {
@@ -204,7 +212,14 @@ export function createProvider(options: Options) {
 		cursors.clear();
 	}
 	function check() {
-		allowed(active && authorize() === true);
+		allowed(active);
+		let granted = false;
+		try {
+			granted = authorize() === true;
+		} catch {
+			/* Never propagate policy diagnostics. */
+		}
+		allowed(granted && active);
 	}
 	function accept(issuer: string, batch: readonly Snapshot[]) {
 		check();
@@ -250,16 +265,26 @@ export function createProvider(options: Options) {
 			allowed(resume && equal(resume.binding, binding));
 			offset = resume.offset;
 		}
-		const answer =
+		const summary =
 			cached && equal(cached.binding, binding)
-				? cached.answer
-				: evaluate(owners, state, required, detail);
-		if (enabled) cached = { binding, answer };
-		const page: Page = { binding, answer };
-		if (answer.ids) {
+				? cached.summary
+				: evaluate(owners, state, binding.required, detail);
+		if (enabled) cached = { binding, summary };
+		const page: Page = { binding, answer: { ...summary.answer } };
+		if (detail === "ids") {
 			const end = offset + pageSize;
-			page.answer = { ...answer, ids: answer.ids.slice(offset, end) };
-			if (end < answer.ids.length) {
+			const ids: [string, number][] = [];
+			// Snapshot arrays are private and immutable. Materialize only this page.
+			let start = 0;
+			for (const [owner, group] of summary.groups) {
+				const stop = Math.min(group.length, end - start);
+				for (let i = Math.max(0, offset - start); i < stop; i++)
+					ids.push([owner, group[i] as number]);
+				start += group.length;
+				if (start >= end) break;
+			}
+			page.answer.ids = ids;
+			if (end < summary.length) {
 				const token = randomUUID();
 				if (cursors.size >= 128)
 					cursors.delete(cursors.keys().next().value as string);

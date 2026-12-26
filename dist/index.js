@@ -68,7 +68,8 @@ function merge(old, row) {
 }
 function evaluate(owners, state, required, detail) {
     const gaps = [];
-    const ids = [];
+    const groups = [];
+    let length = 0;
     let observedCount = 0, total = 0, complete = true;
     for (const owner of owners) {
         const e = state.get(owner);
@@ -90,9 +91,10 @@ function evaluate(owners, state, required, detail) {
                 if (detail === "ids") {
                     if (!row.ids)
                         reason = "insufficient-detail";
-                    else
-                        for (const id of row.ids)
-                            ids.push([owner, id]);
+                    else {
+                        groups.push([owner, row.ids]);
+                        length += row.ids.length;
+                    }
                 }
             }
         }
@@ -103,11 +105,14 @@ function evaluate(owners, state, required, detail) {
         }
     }
     return {
-        observedCount,
-        confirmedCount: complete ? observedCount : null,
-        confirmedTotal: complete ? total : null,
-        ...(detail === "ids" ? { ids } : {}),
-        gaps,
+        groups,
+        length,
+        answer: {
+            observedCount,
+            confirmedCount: complete ? observedCount : null,
+            confirmedTotal: complete ? total : null,
+            gaps,
+        },
     };
 }
 /** Construct once per live grant. Only the host receives ingestion and control methods. */
@@ -137,7 +142,15 @@ export function createProvider(options) {
         cursors.clear();
     }
     function check() {
-        allowed(active && authorize() === true);
+        allowed(active);
+        let granted = false;
+        try {
+            granted = authorize() === true;
+        }
+        catch {
+            /* Never propagate policy diagnostics. */
+        }
+        allowed(granted && active);
     }
     function accept(issuer, batch) {
         check();
@@ -176,16 +189,27 @@ export function createProvider(options) {
             allowed(resume && equal(resume.binding, binding));
             offset = resume.offset;
         }
-        const answer = cached && equal(cached.binding, binding)
-            ? cached.answer
-            : evaluate(owners, state, required, detail);
+        const summary = cached && equal(cached.binding, binding)
+            ? cached.summary
+            : evaluate(owners, state, binding.required, detail);
         if (enabled)
-            cached = { binding, answer };
-        const page = { binding, answer };
-        if (answer.ids) {
+            cached = { binding, summary };
+        const page = { binding, answer: { ...summary.answer } };
+        if (detail === "ids") {
             const end = offset + pageSize;
-            page.answer = { ...answer, ids: answer.ids.slice(offset, end) };
-            if (end < answer.ids.length) {
+            const ids = [];
+            // Snapshot arrays are private and immutable. Materialize only this page.
+            let start = 0;
+            for (const [owner, group] of summary.groups) {
+                const stop = Math.min(group.length, end - start);
+                for (let i = Math.max(0, offset - start); i < stop; i++)
+                    ids.push([owner, group[i]]);
+                start += group.length;
+                if (start >= end)
+                    break;
+            }
+            page.answer.ids = ids;
+            if (end < summary.length) {
                 const token = randomUUID();
                 if (cursors.size >= 128)
                     cursors.delete(cursors.keys().next().value);

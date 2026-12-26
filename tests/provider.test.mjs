@@ -179,3 +179,33 @@ test("invalid profiles fail closed and aggregate overflow is impossible", () => 
 	p.accept("linux", [{ shard: "linux", rev: 1, failed: 0, total: 0 }]);
 	assert.deepEqual(read(p).answer.gaps, [["linux", "insufficient-detail"]]);
 });
+test("authorization errors are opaque on read and ingestion", () => {
+	const p = createProvider({
+		...single,
+		authorize() {
+			throw new Error("sensitive upstream diagnostic");
+		},
+	});
+	for (const op of [() => read(p), () => p.accept("linux", [linux])])
+		assert.throws(op, { message: "Access denied" });
+});
+test("a small page over maximum size arrays crosses owners exactly once", () => {
+	const owners = Array.from({ length: 64 }, (_, i) =>
+		String(i).padStart(2, "0"),
+	);
+	const required = Object.fromEntries(owners.map((o) => [o, 1]));
+	const ids = Array.from({ length: 4096 }, (_, i) => i);
+	for (const optimize of [false, true]) {
+		const p = createProvider({ ...opts, owners, optimize, pageSize: 4095 });
+		for (const shard of owners)
+			p.accept(shard, [{ shard, total: 4096, failed: 4096, rev: 1, ids }]);
+		const first = p.read(view, scope, required, "ids");
+		assert.equal(first.answer.confirmedCount, 262144);
+		const second = p.read(view, scope, required, "ids", first.next);
+		assert.deepEqual(second.answer.ids.slice(0, 2), [
+			["00", 4095],
+			["01", 0],
+		]);
+		assert.deepEqual(second.answer.ids.at(-1), ["01", 4093]);
+	}
+});
